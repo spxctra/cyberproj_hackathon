@@ -134,40 +134,38 @@ async function askModel(
     ...new Set([process.env.OPENAI_MODEL ?? "gpt-5.6-luna", "gpt-5.6-terra"]),
   ];
   for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
-      const response = await fetch(`${baseUrl}/v1/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          messages,
-          temperature: 0,
-          max_tokens: 600,
-          response_format: { type: "json_object" },
-        }),
-        signal: controller.signal,
-      }).catch(() => null);
-      clearTimeout(timeout);
-      if (!response?.ok) continue;
-      const data = await response.json().catch(() => ({}));
-      const content = data.choices?.[0]?.message?.content;
-      try {
-        return {
-          data: JSON.parse(
-            typeof content === "string"
-              ? content.replace(/^```json\s*|\s*```$/g, "")
-              : "{}",
-          ),
-          model,
-        };
-      } catch {
-        continue;
-      }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0,
+        max_tokens: 420,
+        response_format: { type: "json_object" },
+      }),
+      signal: controller.signal,
+    }).catch(() => null);
+    clearTimeout(timeout);
+    if (!response?.ok) continue;
+    const data = await response.json().catch(() => ({}));
+    const content = data.choices?.[0]?.message?.content;
+    try {
+      return {
+        data: JSON.parse(
+          typeof content === "string"
+            ? content.replace(/^```json\s*|\s*```$/g, "")
+            : "{}",
+        ),
+        model,
+      };
+    } catch {
+      continue;
     }
   }
   return null;
