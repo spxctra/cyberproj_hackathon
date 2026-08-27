@@ -1,0 +1,6 @@
+[
+  {"id":"upi-collect-scam","label":"UPI collect request scam","expectedTaxonomy":"financial-fraud/upi-collect-request-scam","amount":"8450","transactionReference":"UPI8X4M2Q7P1","date":"2026-08-24","time":"10:42","provider":"KitePay (synthetic)","evidence":"upi-alert.svg","location":"Karnataka"},
+  {"id":"unauthorised-debit","label":"Unauthorised bank debit","expectedTaxonomy":"financial-fraud/unauthorised-card-or-account-debit","amount":"12900","transactionReference":"CARD7N2L9S0K","date":"2026-08-23","time":"20:16","provider":"Northstar Bank (synthetic)","evidence":"bank-debit.svg","location":"Maharashtra"},
+  {"id":"phishing-loss","label":"Phishing message leading to loss","expectedTaxonomy":"financial-fraud/phishing-induced-payment-loss","amount":"4200","transactionReference":"WEB3H8K1T6R4","date":"2026-08-22","time":"15:08","provider":"Saffron Wallet (synthetic)","evidence":"phishing-email.svg","location":"Rajasthan"},
+  {"id":"fake-loan-app","label":"Fake loan app and threats","expectedTaxonomy":"financial-fraud/fake-loan-or-credit-app","amount":"3500","transactionReference":"LOAN5D2P8Q1M","date":"2026-08-21","time":"12:30","provider":"QuickMint (synthetic)","evidence":"fake-loan.svg","location":"Karnataka"}
+]

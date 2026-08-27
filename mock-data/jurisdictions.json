@@ -1,0 +1,9 @@
+{
+  "version":"2026-08-24.demo.1",
+  "locations": {
+    "Karnataka":{"cell":"Bengaluru Cyber Cell","nodalOfficer":"Nodal Officer - Karnataka","email":"nodal-karnataka@example.invalid","reason":"Victim location selected: Bengaluru, Karnataka"},
+    "Maharashtra":{"cell":"Pune Cyber Cell","nodalOfficer":"Nodal Officer - Maharashtra","email":"nodal-maharashtra@example.invalid","reason":"Victim location selected: Pune, Maharashtra"},
+    "Rajasthan":{"cell":"Jaipur Cyber Cell","nodalOfficer":"Nodal Officer - Rajasthan","email":"nodal-rajasthan@example.invalid","reason":"Victim location selected: Jaipur, Rajasthan"}
+  },
+  "fallback":{"cell":"Demo Central Cyber Cell","nodalOfficer":"Demo Grievance Officer","email":"demo-grievance@example.invalid","reason":"No matching mock location; demo fallback used"}
+}

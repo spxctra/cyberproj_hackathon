@@ -1,0 +1,12 @@
+{
+  "version":"2026-08-24.demo.1",
+  "states":[
+    {"id":"acknowledged","label":"Acknowledged","slaHours":4},
+    {"id":"under-review","label":"Under review","slaHours":24},
+    {"id":"assigned-to-jurisdiction","label":"Assigned to jurisdiction","slaHours":48},
+    {"id":"action-update","label":"Action update","slaHours":72},
+    {"id":"closed-with-update","label":"Closed with update","slaHours":0}
+  ],
+  "transitions":[["acknowledged","under-review"],["under-review","assigned-to-jurisdiction"],["assigned-to-jurisdiction","action-update"],["action-update","closed-with-update"]],
+  "escalation":{"afterHours":48,"label":"Prepare escalation to Nodal / Grievance Officer","automatic":false}
+}

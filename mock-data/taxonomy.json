@@ -1,0 +1,12 @@
+{
+  "version": "2026-08-26.demo.1",
+  "categories": [
+    {"id":"financial-fraud","label":"Financial fraud","urgency":"time-critical","subcategories":[
+      {"id":"upi-collect-request-scam","label":"UPI collect-request scam","requiredFields":["amount","transactionDate","transactionTime","transactionReference","paymentProvider","victimLocation"]},
+      {"id":"phishing-induced-payment-loss","label":"Phishing-induced payment loss","requiredFields":["amount","transactionDate","transactionReference","paymentProvider","victimLocation"]},
+      {"id":"unauthorised-card-or-account-debit","label":"Unauthorised card or account debit","requiredFields":["amount","transactionDate","transactionReference","paymentProvider","victimLocation"]},
+      {"id":"fake-loan-or-credit-app","label":"Fake loan or credit-app fraud","requiredFields":["amount","transactionDate","paymentProvider","victimLocation"]},
+      {"id":"unspecified-payment-scam","label":"Unspecified payment scam","requiredFields":["amount","transactionDate","victimLocation"]}
+    ]}
+  ]
+}

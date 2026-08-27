@@ -1,0 +1,9 @@
+{
+  "category":"financial-fraud",
+  "reviewedOn":"2026-08-24",
+  "scope":"Prototype content; verify against the live official service before production use.",
+  "entries":[
+    {"id":"call-1930","title":"Call 1930 quickly for recent financial fraud","body":"If you have just noticed a financial cyber fraud, use the verified 1930 helpline and contact your bank or payment provider through an official channel. Never share an OTP, PIN, password, or pay someone who promises recovery.","source":"https://cybercrime.gov.in/","sourceLabel":"National Cyber Crime Reporting Portal"},
+    {"id":"keep-receipt","title":"Keep your acknowledgment and evidence","body":"Save the acknowledgment number, the original alerts, transaction references, and a copy of the details you submitted. This prototype provides a synthetic receipt only.","source":"https://cybercrime.gov.in/","sourceLabel":"National Cyber Crime Reporting Portal"}
+  ]
+}
