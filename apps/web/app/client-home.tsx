@@ -6,6 +6,8 @@ import {
   ArrowRight,
   Check,
   Clipboard,
+  Clock3,
+  Download,
   FileText,
   HelpCircle,
   Info,
@@ -13,6 +15,7 @@ import {
   MessageCircleQuestion,
   Mic,
   MicOff,
+  PhoneCall,
   Paperclip,
   ShieldCheck,
   Sparkles,
@@ -60,15 +63,136 @@ type DictationRecognition = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives?: number;
   start: () => void;
   stop: () => void;
   onresult: (event: DictationEvent) => void;
   onend: () => void;
-  onerror: () => void;
+  onerror: (event?: { error?: string }) => void;
 };
 type DictationConstructor = new () => DictationRecognition;
 
 const stages: Screen[] = ["describe", "details", "review", "receipt"];
+const fraudPlaybooks: Record<string, { action: string; evidence: string; timing: string; evidenceOptions: string[] }> = {
+  "UPI collect-request scam": { action: "Call 1930 and your UPI app’s official support now. Ask them to flag the collect request and attempt an account hold.", evidence: "Keep the collect-request notification, UPI app history and beneficiary details.", timing: "Fast action matters: report the transfer as soon as possible.", evidenceOptions: ["UPI collect-request screenshot", "UPI transaction history", "Beneficiary or VPA details"] },
+  "Phishing-induced payment loss": { action: "Call your bank using the number on its official website or card. Tell them a link or fake site led to an unauthorised payment.", evidence: "Keep the original link, message or email, including sender details and timestamps.", timing: "Do not open the suspicious link again or share an OTP.", evidenceOptions: ["Phishing email or SMS", "Suspicious link or website", "Bank debit alert"] },
+  "Unauthorised card or account debit": { action: "Block the affected card or account through the bank’s official channel and ask for a transaction dispute.", evidence: "Keep the debit alert, statement line and any bank reference number.", timing: "Ask the bank to record the exact time you reported the debit.", evidenceOptions: ["Bank debit alert", "Account statement line", "Card or account block confirmation"] },
+  "Fake loan or credit-app fraud": { action: "Stop engaging with the app and contact your bank if money or access was taken. Do not pay ‘release’ or ‘verification’ fees.", evidence: "Keep the app name, store listing, messages, call numbers and payment receipts.", timing: "Preserve the app and messages before deleting anything.", evidenceOptions: ["Loan-app screen", "Fee or payment receipt", "Threatening message or call record"] },
+  "Unspecified payment scam": { action: "Call 1930 and your bank or payment provider through an official channel. We need one more detail to tailor the response.", evidence: "Keep every alert, receipt, message and account statement connected to the loss.", timing: "Report quickly, even if some details are still missing.", evidenceOptions: ["Bank or wallet alert", "Payment receipt", "Message or call screenshot"] },
+};
+const playbookSteps: Record<string, string[]> = {
+  "UPI collect-request scam": ["Call 1930 and your UPI app's official support", "Ask them to flag the collect request and attempt an account hold", "Keep the collect-request notification and UPI history"],
+  "Phishing-induced payment loss": ["Call your bank using its official number", "Ask for a dispute on the payment caused by the link or fake site", "Keep the original message, link and debit alert"],
+  "Unauthorised card or account debit": ["Block the affected card or account through the official bank channel", "Ask the bank to record a transaction dispute", "Keep the alert, statement line and bank reference"],
+  "Fake loan or credit-app fraud": ["Stop engaging with the app and do not pay another fee", "Contact your bank if money or access was taken", "Keep the app, messages, call numbers and receipts"],
+  "Unspecified payment scam": ["Call 1930 and your bank or payment provider", "Preserve every alert, receipt and message", "Add any missing transaction detail when you remember it"],
+};
+const quickStarts = [
+  "I was tricked into approving a UPI collect request and money was debited.",
+  "I clicked a suspicious link and then noticed an unauthorised payment.",
+  "I noticed a debit from my account that I did not make.",
+  "A loan app asked me to pay a fee and then threatened me.",
+];
+const localizedQuickStarts: Record<string, string[]> = {
+  "hi-IN": [
+    "मुझसे UPI कलेक्ट रिक्वेस्ट मंज़ूर करवाई गई और पैसे कट गए।",
+    "मैंने एक संदिग्ध लिंक खोला और उसके बाद बिना अनुमति भुगतान दिखा।",
+    "मेरे खाते से ऐसा डेबिट दिखा जो मैंने नहीं किया।",
+    "एक लोन ऐप ने शुल्क माँगा और फिर धमकी देने लगा।",
+  ],
+  "bn-IN": [
+    "আমাকে একটি UPI কালেক্ট রিকোয়েস্ট অনুমোদন করানো হয়েছিল এবং টাকা কেটে গেছে।",
+    "আমি একটি সন্দেহজনক লিঙ্কে ক্লিক করার পর অননুমোদিত পেমেন্ট দেখেছি।",
+    "আমার অ্যাকাউন্টে এমন ডেবিট দেখেছি যা আমি করিনি।",
+    "একটি লোন অ্যাপ ফি চেয়ে পরে হুমকি দিতে শুরু করেছে।",
+  ],
+  "mr-IN": [
+    "माझ्याकडून UPI कलेक्ट रिक्वेस्ट मंजूर करून घेतली आणि पैसे वजा झाले।",
+    "मी संशयास्पद लिंक उघडली आणि त्यानंतर अनधिकृत पेमेंट दिसले।",
+    "माझ्या खात्यात मी न केलेले डेबिट दिसले।",
+    "एका लोन ॲपने शुल्क मागितले आणि नंतर धमकी दिली।",
+  ],
+  "ta-IN": [
+    "என்னிடம் UPI collect request-ஐ அனுமதிக்கச் செய்து பணம் பிடித்துவிட்டார்கள்.",
+    "சந்தேகமான இணைப்பைத் திறந்த பிறகு அனுமதியில்லாத payment தெரிந்தது.",
+    "நான் செய்யாத debit என் கணக்கில் தெரிகிறது.",
+    "ஒரு loan app கட்டணம் கேட்டுவிட்டு பின்னர் மிரட்டியது.",
+  ],
+  "te-IN": [
+    "UPI collect request ను ఆమోదించమని మోసం చేసి డబ్బు కట్ చేశారు.",
+    "సందేహాస్పద లింక్ తెరిచిన తర్వాత అనధికారిక payment కనిపించింది.",
+    "నేను చేయని debit నా ఖాతాలో కనిపించింది.",
+    "ఒక loan app ఫీజు అడిగి తర్వాత బెదిరించింది.",
+  ],
+  "kn-IN": [
+    "ನನ್ನಿಂದ UPI collect request ಅನ್ನು ಅನುಮೋದಿಸುವಂತೆ ಮಾಡಿ ಹಣ ಕಡಿತವಾಗಿದೆ.",
+    "ಸಂದೇಹಾಸ್ಪದ ಲಿಂಕ್ ಒತ್ತಿದ ನಂತರ ಅನುಮತಿಯಿಲ್ಲದ payment ಕಾಣಿಸಿಕೊಂಡಿತು.",
+    "ನಾನು ಮಾಡದ debit ನನ್ನ ಖಾತೆಯಲ್ಲಿ ಕಾಣಿಸಿಕೊಂಡಿದೆ.",
+    "ಒಂದು loan app ಶುಲ್ಕ ಕೇಳಿ ನಂತರ ಬೆದರಿಸಿತು.",
+  ],
+  "gu-IN": [
+    "મારી પાસે UPI collect request મંજૂર કરાવીને પૈસા કપાઈ ગયા.",
+    "મેં શંકાસ્પદ લિંક ખોલી અને પછી અનધિકૃત payment દેખાયું.",
+    "મારા ખાતામાં મેં ન કરેલું debit દેખાયું.",
+    "એક loan app એ ફી માંગી અને પછી ધમકી આપી.",
+  ],
+};
+const languageNames: Record<string, string> = {
+  "en-IN": "English",
+  "hi-IN": "Hindi",
+  "bn-IN": "Bengali",
+  "mr-IN": "Marathi",
+  "ta-IN": "Tamil",
+  "te-IN": "Telugu",
+  "kn-IN": "Kannada",
+  "gu-IN": "Gujarati",
+};
+type DetailStarterKey = "amount" | "date" | "time";
+const detailStarters: Record<
+  string,
+  Record<DetailStarterKey, { label: string; text: string }>
+> = {
+  "en-IN": {
+    amount: { label: "Amount", text: "Amount: ₹ " },
+    date: { label: "Date", text: "Incident date: " },
+    time: { label: "Time", text: "Time: " },
+  },
+  "hi-IN": {
+    amount: { label: "Amount", text: "राशि: ₹ " },
+    date: { label: "Date", text: "घटना की तारीख: " },
+    time: { label: "Time", text: "समय: " },
+  },
+  "bn-IN": {
+    amount: { label: "Amount", text: "পরিমাণ: ₹ " },
+    date: { label: "Date", text: "ঘটনার তারিখ: " },
+    time: { label: "Time", text: "সময়: " },
+  },
+  "mr-IN": {
+    amount: { label: "Amount", text: "रक्कम: ₹ " },
+    date: { label: "Date", text: "घटनेची तारीख: " },
+    time: { label: "Time", text: "वेळ: " },
+  },
+  "ta-IN": {
+    amount: { label: "Amount", text: "தொகை: ₹ " },
+    date: { label: "Date", text: "சம்பவ தேதி: " },
+    time: { label: "Time", text: "நேரம்: " },
+  },
+  "te-IN": {
+    amount: { label: "Amount", text: "మొత్తం: ₹ " },
+    date: { label: "Date", text: "సంఘటన తేదీ: " },
+    time: { label: "Time", text: "సమయం: " },
+  },
+  "kn-IN": {
+    amount: { label: "Amount", text: "ಮೊತ್ತ: ₹ " },
+    date: { label: "Date", text: "ಘಟನೆಯ ದಿನಾಂಕ: " },
+    time: { label: "Time", text: "ಸಮಯ: " },
+  },
+  "gu-IN": {
+    amount: { label: "Amount", text: "રકમ: ₹ " },
+    date: { label: "Date", text: "ઘટનાની તારીખ: " },
+    time: { label: "Time", text: "સમય: " },
+  },
+};
 const taxonomy = [
   {
     id: "financial-fraud/upi-collect-request-scam",
@@ -180,26 +304,43 @@ export default function Home() {
   const [inputLanguage, setInputLanguage] = useState("en-IN");
   const recognitionRef = useRef<DictationRecognition | null>(null);
   const dictationBaseRef = useRef("");
+  const dictationFinalRef = useRef("");
+  const dictationWantedRef = useRef(false);
+  const dictationRestartRef = useRef<number | null>(null);
+  const narrativeRef = useRef<HTMLTextAreaElement | null>(null);
+  const [narrativeFocused, setNarrativeFocused] = useState(false);
   const [hasCase, setHasCase] = useState(false);
   const [caseReference, setCaseReference] = useState("");
   const [trackError, setTrackError] = useState("");
+  const [analysisPhase, setAnalysisPhase] = useState(0);
   const rules = taxonomy.find((item) => item.id === draft.taxonomyId);
   const missing = rules ? rules.required.filter((key) => !draft[key]) : [];
   const currentIndex = stages.indexOf(screen);
   const isJourney = currentIndex >= 0;
   const reset = () => {
+    dictationWantedRef.current = false;
+    if (dictationRestartRef.current) window.clearTimeout(dictationRestartRef.current);
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
     setNarrative("");
     setDraft(blank());
     setAcknowledged(false);
     setSupportingEvidence([]);
+    setNarrativeFocused(false);
     setTriageError("");
     setTrackError("");
+    setHasCase(false);
+    setCaseReference("");
+    setCopied(false);
     setScreen("start");
   };
   const update = (key: keyof Draft, value: string) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const analyse = async () => {
     setLoading(true);
+    setAnalysisPhase(1);
+    const phaseTimer = window.setTimeout(() => setAnalysisPhase(2), 650);
+    const fieldTimer = window.setTimeout(() => setAnalysisPhase(3), 1500);
     setTriageError("");
     try {
       const response = await fetch("/api/ai", {
@@ -250,7 +391,10 @@ export default function Home() {
           : "AI triage is temporarily unavailable. Please try again.",
       );
     } finally {
+      window.clearTimeout(phaseTimer);
+      window.clearTimeout(fieldTimer);
       setLoading(false);
+      setAnalysisPhase(0);
     }
   };
   const toggleDictation = () => {
@@ -267,38 +411,69 @@ export default function Home() {
       return;
     }
     if (dictating) {
+      dictationWantedRef.current = false;
+      if (dictationRestartRef.current) window.clearTimeout(dictationRestartRef.current);
       recognitionRef.current?.stop();
       recognitionRef.current = null;
       setDictating(false);
       return;
     }
-    const recognition = new SpeechRecognition();
-    recognitionRef.current = recognition;
+    dictationWantedRef.current = true;
     dictationBaseRef.current = narrative.trim();
-    recognition.lang = inputLanguage;
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.onresult = (event) => {
-      const transcript = Array.from(event.results)
-        .map((result) => result[0]?.transcript || "")
-        .join(" ");
-      const base = dictationBaseRef.current;
-      setNarrative(`${base}${base && transcript ? " " : ""}${transcript}`.trim());
+    dictationFinalRef.current = "";
+    const startRecognition = () => {
+      if (!dictationWantedRef.current) return;
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+      recognition.lang = inputLanguage;
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 3;
+      recognition.onresult = (event) => {
+        let interim = "";
+        const startIndex = event.resultIndex ?? 0;
+        for (let index = startIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          const transcript = result?.[0]?.transcript?.trim() || "";
+          if (!transcript) continue;
+          if (result.isFinal) {
+            dictationFinalRef.current = `${dictationFinalRef.current} ${transcript}`.trim();
+          } else {
+            interim = `${interim} ${transcript}`.trim();
+          }
+        }
+        const base = dictationBaseRef.current;
+        const spoken = `${dictationFinalRef.current} ${interim}`.trim();
+        setNarrative(`${base}${base && spoken ? " " : ""}${spoken}`.trim());
+      };
+      recognition.onend = () => {
+        recognitionRef.current = null;
+        if (dictationWantedRef.current) {
+          dictationRestartRef.current = window.setTimeout(() => startRecognition(), 160);
+        } else {
+          setDictating(false);
+        }
+      };
+      recognition.onerror = (event) => {
+        if (event?.error === "no-speech" || event?.error === "aborted") return;
+        dictationWantedRef.current = false;
+        setDictating(false);
+        setTriageError("We could not hear that. Please try again or type the description.");
+      };
+      try {
+        recognition.start();
+      } catch {
+        recognitionRef.current = null;
+        if (dictationWantedRef.current) {
+          dictationRestartRef.current = window.setTimeout(() => startRecognition(), 240);
+        }
+      }
     };
-    recognition.onend = () => {
-      recognitionRef.current = null;
-      setDictating(false);
-    };
-    recognition.onerror = () => {
-      setDictating(false);
-      setTriageError(
-        "We could not hear that. Please try again or type the description.",
-      );
-    };
-    recognition.start();
+    startRecognition();
     setDictating(true);
   };
   const generate = async () => {
+    const startedAt = Date.now();
     setLoading(true);
     try {
       const response = await fetch("/api/ai", {
@@ -321,6 +496,10 @@ export default function Home() {
         complaintPreview: `I wish to report a suspected ${current.subcategoryLabel.toLowerCase()}. I request that the reviewed facts be recorded and examined.`,
       }));
     } finally {
+      const remaining = Math.max(0, 1100 - (Date.now() - startedAt));
+      if (remaining > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, remaining));
+      }
       setLoading(false);
       setScreen("review");
     }
@@ -356,13 +535,32 @@ export default function Home() {
         : [...current, label],
     );
   const copyCase = async () => {
+    const value = "CCS-2026-0825-1842";
     try {
-      await navigator.clipboard.writeText("CCS-2026-0825-1842");
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
     } catch {
-      setCopied(false);
+      try {
+        const fallback = document.createElement("textarea");
+        fallback.value = value;
+        fallback.setAttribute("readonly", "true");
+        fallback.style.position = "fixed";
+        fallback.style.opacity = "0";
+        document.body.appendChild(fallback);
+        fallback.select();
+        const copiedByFallback = document.execCommand("copy");
+        fallback.remove();
+        if (!copiedByFallback) throw new Error("Copy command failed");
+      } catch {
+        setCopied(false);
+        return;
+      }
     }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
   };
   const progress = useMemo(
     () => (isJourney ? `Step ${currentIndex + 1} of ${stages.length}` : ""),
@@ -372,6 +570,108 @@ export default function Home() {
     draft.mode === "live-ai"
       ? `Live ${draft.model || "model"}`
       : "Reviewed draft";
+  const activeSteps: string[] = playbookSteps[draft.subcategoryLabel] || [];
+  const languageDetailStarters =
+    detailStarters[inputLanguage] ?? detailStarters["en-IN"];
+  const detailSuggestions = (
+    ["amount", "date", "time"] as DetailStarterKey[]
+  ).map((key) => ({ key, ...languageDetailStarters[key] }));
+  const visibleQuickStarts = useMemo(() => {
+    const lower = narrative.toLowerCase();
+    const suggestions = localizedQuickStarts[inputLanguage] ?? quickStarts;
+    const ranked = lower.includes("upi")
+      ? [suggestions[0], suggestions[1], suggestions[2]]
+      : lower.includes("link") || lower.includes("email") || lower.includes("sms")
+        ? [suggestions[1], suggestions[0], suggestions[2]]
+        : lower.includes("loan")
+          ? [suggestions[3], suggestions[2], suggestions[1]]
+          : suggestions;
+    return ranked.slice(0, 3);
+  }, [inputLanguage, narrative]);
+  const appendToNarrative = (value: string) => {
+    const trimmed = narrative.trimEnd();
+    if (trimmed.endsWith(value.trim())) {
+      narrativeRef.current?.focus();
+      return;
+    }
+    const next = trimmed ? `${trimmed} ${value}` : value;
+    setNarrative(next);
+    setNarrativeFocused(true);
+    window.setTimeout(() => {
+      const textarea = narrativeRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      textarea.setSelectionRange(next.length, next.length);
+    }, 0);
+  };
+  const addQuickStart = (value: string) => {
+    appendToNarrative(value);
+  };
+  const addDetailStarter = (key: DetailStarterKey) => {
+    appendToNarrative(languageDetailStarters[key].text);
+  };
+  const downloadEvidenceBundle = () => {
+    const formalReport = [
+      `1. I, ${draft.identityLinked ? draft.identityName : "the complainant"}, submit this report regarding a suspected ${draft.subcategoryLabel || "financial fraud"}.`,
+      `2. The incident was reported as occurring ${draft.transactionDate ? `on ${draft.transactionDate}` : "on a date to be confirmed"}${draft.transactionTime ? ` at ${draft.transactionTime}` : ""}${draft.victimLocation ? ` in ${draft.victimLocation}` : ""}.`,
+      `3. The reported loss is ${draft.amount ? `Rs ${draft.amount}` : "to be confirmed"}${draft.paymentProvider ? ` through ${draft.paymentProvider}` : ""}${draft.transactionReference ? `, reference ${draft.transactionReference}` : ""}.`,
+      "4. I request that this information and any supporting evidence be recorded and reviewed.",
+    ];
+    const bundle = {
+      bundleType: "Cyber Sahay synthetic evidence bundle",
+      generatedAt: new Date().toISOString(),
+      syntheticNotice: "Demo only. This bundle was not sent to a government, police, bank or payment system.",
+      caseReference: caseReference || "DRAFT-CASE",
+      classification: {
+        category: draft.categoryLabel,
+        incidentType: draft.subcategoryLabel,
+        urgency: draft.urgency,
+        confidence: draft.confidence,
+        model: draft.model,
+        reason: draft.classificationReason,
+        signals: draft.evidenceSignals,
+      },
+      userDescription: draft.narrative || narrative,
+      extractedDetails: {
+        amount: draft.amount,
+        date: draft.transactionDate,
+        time: draft.transactionTime,
+        referenceNumber: draft.transactionReference,
+        bankOrPaymentApp: draft.paymentProvider,
+        location: draft.victimLocation,
+      },
+      identity: draft.identityLinked
+        ? { source: "Mock DigiLocker", name: draft.identityName, aadhaar: draft.identityAadhaar, pan: draft.identityPan }
+        : { source: "Not linked" },
+      evidence: {
+        selectedSyntheticScreenshot: draft.evidenceSelected,
+        screenshotExtraction: draft.evidenceSelected ? {
+          bankOrPaymentApp: "Northstar Bank",
+          referenceNumber: "CARD7N2L9S0K",
+          amount: draft.amount,
+          date: draft.transactionDate,
+          time: draft.transactionTime,
+          confidence: "High",
+        } : null,
+        supportingAttachments: supportingEvidence,
+      },
+      plainLanguageSummary: draft.complaintPreview,
+      formalEnglishReport: formalReport,
+      tracking: {
+        currentStage: hasCase ? "Sent to the local team" : "Draft",
+        nextUpdateWindow: hasCase ? "Within 48 hours" : "After submission",
+      },
+    };
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cyber-sahay-${caseReference || "draft"}-evidence-bundle.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   return (
     <main className={styles.page}>
@@ -592,16 +892,77 @@ export default function Home() {
               <textarea
                 id="narrative"
                 className={styles.textarea}
+                ref={narrativeRef}
                 value={narrative}
                 onChange={(event) => setNarrative(event.target.value)}
+                onFocus={() => setNarrativeFocused(true)}
+                onBlur={() => window.setTimeout(() => setNarrativeFocused(false), 140)}
+                aria-autocomplete="list"
+                aria-controls="quick-starts"
                 rows={7}
                 placeholder="Tell us what happened. You can write or speak in your preferred language."
               />
-              <p className={styles.fieldNote}>
+              {!loading && narrativeFocused && narrative.length < 180 && (
+                <div
+                  id="quick-starts"
+                  className={styles.quickStarts}
+                  role="list"
+                  aria-label="Quick start description suggestions"
+                >
+                  <div className={styles.quickStartsLabel}>
+                    <span>Quick start</span>
+                    <small>
+                      Suggestions in {languageNames[inputLanguage] ?? "your language"}; choose one and edit the details
+                    </small>
+                  </div>
+                  <div className={styles.quickStartsList}>
+                    {visibleQuickStarts.map((suggestion) => (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        className={styles.quickStart}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => addQuickStart(suggestion)}
+                      >
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
+                  <div className={styles.detailStartsLabel}>
+                    <span>Add a detail</span>
+                    <small>Tap a label, then type the value</small>
+                  </div>
+                  <div className={styles.quickStartsList}>
+                    {detailSuggestions.map(({ key, label, text }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className={styles.detailStart}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => addDetailStarter(key)}
+                        aria-label={`Add ${label.toLowerCase()} in ${languageNames[inputLanguage] ?? "your language"}`}
+                      >
+                        {text.trim()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+                <p className={styles.fieldNote}>
                 Type or dictate in any listed language. The form and formal
                 report stay in English; your plain-language summary can follow
                 your language.
               </p>
+              {loading && (
+                <div className={styles.analysisProgress} role="status" aria-live="polite">
+                  <div className={styles.analysisOrb}><Sparkles size={17} /></div>
+                  <div>
+                    <strong>{analysisPhase >= 3 ? "Preparing the details we found" : analysisPhase === 2 ? "Checking the fraud pattern" : "Reading your description"}</strong>
+                    <p>AI is analysing your words. This usually takes a few seconds.</p>
+                  </div>
+                  <span className={styles.analysisDots}><i /><i /><i /></span>
+                </div>
+              )}
               {triageError && (
                 <div className={styles.triageError}>
                   <Info size={15} />
@@ -776,6 +1137,21 @@ export default function Home() {
               </div>
               <em>{draft.confidence} confidence</em>
             </div>
+            {fraudPlaybooks[draft.subcategoryLabel] && (
+              <div className={styles.playbook}>
+                <div className={styles.playbookHeader}><span className={styles.sectionKicker}>Recommended next steps</span><span className={styles.playbookTag}>For this fraud pattern</span></div>
+              <div className={styles.playbookSteps}>
+                {activeSteps.map((step, index) => (
+                  <div key={step}><span>{index + 1}</span><p>{step}</p></div>
+                ))}
+              </div>
+              <div className={styles.playbookGrid}>
+                  <div><strong><PhoneCall size={13} /> Act now</strong><p>{fraudPlaybooks[draft.subcategoryLabel].action}</p></div>
+                  <div><strong>Keep as evidence</strong><p>{fraudPlaybooks[draft.subcategoryLabel].evidence}</p></div>
+                  <div><strong><Clock3 size={13} /> Remember</strong><p>{fraudPlaybooks[draft.subcategoryLabel].timing}</p></div>
+                </div>
+              </div>
+            )}
             <div className={styles.detailsLayout}>
               <div className={styles.detailForm}>
                 <div className={styles.infoStrip}>
@@ -799,9 +1175,27 @@ export default function Home() {
                     <label className={styles.detailField} key={key}>
                       <span>{label}</span>
                       <input
+                        type={key === "transactionDate" ? "date" : "text"}
                         className={styles.field}
-                        value={draft[key] as string}
-                        onChange={(event) => update(key, event.target.value)}
+                        value={
+                          key === "transactionDate" && draft[key]
+                            ? (() => {
+                                const [day, month, year] = (draft[key] as string).split("/");
+                                return year && month && day ? `${year}-${month}-${day}` : "";
+                              })()
+                            : (draft[key] as string)
+                        }
+                        onChange={(event) =>
+                          update(
+                            key,
+                            key === "transactionDate" && event.target.value
+                              ? (() => {
+                                  const [year, month, day] = event.target.value.split("-");
+                                  return `${day}/${month}/${year}`;
+                                })()
+                              : event.target.value,
+                          )
+                        }
                         placeholder="Not provided"
                       />
                       <small>
@@ -849,11 +1243,7 @@ export default function Home() {
                     </p>
                   </div>
                   <div className={styles.evidenceOptions}>
-                    {[
-                      "Bank alert screenshot",
-                      "Phishing message screenshot",
-                      "Chat screenshot",
-                    ].map((label) => (
+                    {(fraudPlaybooks[draft.subcategoryLabel]?.evidenceOptions ?? ["Bank alert screenshot", "Payment receipt", "Message or chat screenshot"]).map((label) => (
                       <button
                         type="button"
                         key={label}
@@ -897,6 +1287,16 @@ export default function Home() {
                       </small>
                       <em>Ref CARD7N2L9S0K</em>
                       <i>SYNTHETIC DEMO - NOT A REAL TRANSACTION</i>
+                    </div>
+                    <div className={styles.extractionSummary}>
+                      <div className={styles.extractionHeader}><span><Sparkles size={13} /> AI read from screenshot</span><small>Review before submitting</small></div>
+                      <div className={styles.extractionGrid}>
+                        <div><span>Bank / app</span><strong>Northstar Bank</strong><em>High confidence</em></div>
+                        <div><span>Reference</span><strong>CARD7N2L9S0K</strong><em>High confidence</em></div>
+                        <div><span>Amount</span><strong>{draft.amount || "Not found"}</strong><em>{draft.amount ? "From your description" : "Needs review"}</em></div>
+                        <div><span>Date / time</span><strong>{draft.transactionDate || "Not found"}{draft.transactionTime ? ` · ${draft.transactionTime}` : ""}</strong><em>{draft.transactionDate || draft.transactionTime ? "From your description" : "Needs review"}</em></div>
+                      </div>
+                      <p className={styles.extractionNote}>These are suggestions, not final facts. Edit any value in the form if it is not right.</p>
                     </div>
                     <p>
                       Northstar Bank and reference <strong>CARD7N2L9S0K</strong>{" "}
@@ -961,6 +1361,13 @@ export default function Home() {
                 )}
               </aside>
             </div>
+            {loading && (
+              <div className={styles.reportProgress} role="status" aria-live="polite">
+                <div className={styles.reportProgressIcon}><FileText size={17} /></div>
+                <div><strong>Writing your report</strong><p>Turning the reviewed facts into a clear summary and formal report.</p></div>
+                <span className={styles.analysisDots}><i /><i /><i /></span>
+              </div>
+            )}
             <div className={styles.taskFooter}>
               <button
                 className={styles.back}
@@ -1087,6 +1494,10 @@ export default function Home() {
                 </p>
               </div>
             </div>
+            <div className={styles.bundleAction}>
+              <div><strong>Keep a copy of this report</strong><p>Download a synthetic evidence bundle with the facts, summary, identity link and attachments.</p></div>
+              <button type="button" className={styles.secondary} onClick={downloadEvidenceBundle}><Download size={15} /> Download bundle</button>
+            </div>
             <div className={styles.reviewDetails}>
               <div>
                 <span>Type</span>
@@ -1164,7 +1575,7 @@ export default function Home() {
             <div className={styles.caseNumber}>
               <span>REFERENCE NUMBER</span>
               <strong>CCS-2026-0825-1842</strong>
-              <button className={styles.copyButton} onClick={copyCase}>
+              <button type="button" className={styles.copyButton} onClick={copyCase}>
                 <Clipboard size={14} /> {copied ? "Copied" : "Copy"}
               </button>
             </div>
@@ -1184,6 +1595,12 @@ export default function Home() {
               </button>
               <button className={styles.secondary} onClick={reset}>
                 Start another report
+              </button>
+              <button
+                className={styles.secondary}
+                onClick={downloadEvidenceBundle}
+              >
+                <Download size={15} /> Download case bundle
               </button>
             </div>
           </div>
@@ -1216,6 +1633,15 @@ export default function Home() {
             <div className={styles.trackSummary}>
               <div><span className={styles.sectionKicker}>Your demo case</span><strong>CCS-2026-0825-1842</strong><small>Created from your submitted report · Synthetic data</small></div>
               <span className={styles.demoTag}>Active</span>
+            </div>
+            <div className={styles.trackStatusGrid}>
+              <div><span className={styles.sectionKicker}>Current stage</span><strong>Sent to the local team</strong><p>The report has been routed to the mock Cyber Cell for review.</p></div>
+              <div><span className={styles.sectionKicker}>Last update</span><strong>25 Aug, 11:18 AM</strong><p>Latest synthetic status change.</p></div>
+              <div><span className={styles.sectionKicker}>Next update</span><strong>Within 48 hours</strong><p>If there is no update, use the escalation guidance below.</p></div>
+            </div>
+            <div className={styles.trackActionCard}>
+              <div><span className={styles.sectionKicker}>What you can do now</span><strong>Keep your evidence and reference number ready</strong><p>{draft.subcategoryLabel ? `For ${draft.subcategoryLabel.toLowerCase()}, keep the messages, alerts and payment records listed in your report.` : "Keep the messages, alerts and payment records listed in your report."}</p></div>
+              <button type="button" className={styles.secondary} onClick={downloadEvidenceBundle}><Download size={15} /> Download bundle</button>
             </div>
             <div className={styles.trackForm}>
               <label className={styles.fieldLabel} htmlFor="caseNumber">
@@ -1282,6 +1708,10 @@ export default function Home() {
                   This demo does not predict an outcome.
                 </p>
               </div>
+            </div>
+            <div className={styles.escalationBox}>
+              <div><span className={styles.sectionKicker}>If the case does not move</span><strong>Ask for an update after 48 hours</strong><p>Keep your reference number ready. In a real service, this is where the mapped Cyber Cell or Nodal Officer contact would appear.</p></div>
+              <button className={styles.secondary} onClick={() => setShowHelp(true)}>View escalation guidance</button>
             </div>
               </>
             )}
